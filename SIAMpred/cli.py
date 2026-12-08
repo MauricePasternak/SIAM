@@ -53,7 +53,7 @@ def main(
     from SIAMpred.nn_prediction import nn_predict
     from SIAMpred.paths import parse_region_list
 
-    typer.echo(f"siam-segment: running on {selected} ({free / 1024**3:.2f} GiB free).")
+    typer.echo(f"siam: running on {selected} ({free / 1024**3:.2f} GiB free).")
     nn_predict(
         input,
         output,

@@ -28,7 +28,7 @@ dependencies = [
 
 [project.scripts]
 "siam-pred" = "SIAMpred.entry_point:main"
-"siam-segment" = "SIAMpred.cli:app"
+"siam" = "SIAMpred.cli:app"
 
 
 [build-system]
