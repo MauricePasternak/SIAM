@@ -22,11 +22,13 @@ dependencies = [
     "nnunetv2>=2.5.1",
     "pandas",
     "torchio",
-    "huggingface_hub"
+    "huggingface_hub",
+    "typer>=0.27,<1",
 ]
 
 [project.scripts]
 "siam-pred" = "SIAMpred.entry_point:main"
+"siam-segment" = "SIAMpred.cli:app"
 
 
 [build-system]

@@ -31,6 +31,8 @@ def download_file(url: str, local_filename: str, chunk_size: Optional[int] = 819
 
 def maybe_download_parameters(folder_with_parameter_files, ZENODO_DOWNLOAD_URL):
     if not isfile(join(folder_with_parameter_files, 'fold_0', 'checkpoint_final.pth')):
+        if os.environ.get('SIAM_OFFLINE') == '1':
+            raise FileNotFoundError(f'Missing SIAM weights: {folder_with_parameter_files}; run scripts/prepare-models')
         maybe_mkdir_p(folder_with_parameter_files)
         print(f'Downlod and install model weight in your model dir {folder_with_parameter_files}')
         print(f'Sorry the model is quite big (~5G) do not forget to delete the model folder, if no more use ')
@@ -49,6 +51,8 @@ def maybe_download_parameters_tarfile(folder_with_parameter_files, DOWNLOAD_URL,
     """
     if has_checkpoint(folder_with_parameter_files):
         return
+    if os.environ.get('SIAM_OFFLINE') == '1':
+        raise FileNotFoundError(f'Missing SIAM weights: {folder_with_parameter_files}; run scripts/prepare-models')
     if extract_dir is None:
         extract_dir = os.path.dirname(folder_with_parameter_files)
     maybe_mkdir_p(extract_dir)
@@ -80,6 +84,7 @@ def get_siam_model_dir():
 # v0.4 model : one file per model / fold on hugging face, only the needed ones are downloaded
 # ============================================================================
 HF_REPO_V04 = 'RomainValabregue/siam-model-v04'
+HF_REVISION_V04 = 'e8f482dbae230d2b7276cfd1f9ec5942cb6ab781'
 V04_DIR = 'siam_model_v04'  # local folder (in the siam model dir) = root of the hugging face repo
 V04_LOWRES = 'Dataset782_Ano4DS_vAllen_nolesP2/nnUNetTrainerNoDA__nnUNetResEncUNetLPlans__3d_lowres'
 V04_FULLRES = 'Dataset782_Ano4DS_vAllen_nolesP2/nnUNetTrainerNoDA__nnUNetResEncUNetLPlans__3d_cascade_fullres'
@@ -155,7 +160,7 @@ def list_hf_repo_files(repo_id, local_root, download=True):
     if download and not _hf_offline():
         try:
             from huggingface_hub import HfApi
-            files = HfApi().list_repo_files(repo_id)
+            files = HfApi().list_repo_files(repo_id, revision=HF_REVISION_V04)
             maybe_mkdir_p(local_root)
             with open(cache, 'w') as f:
                 f.write('\n'.join(files) + '\n')
@@ -182,7 +187,7 @@ def fetch_hf_config(repo_id, local_root):
         from huggingface_hub.utils import disable_progress_bars, enable_progress_bars
         disable_progress_bars()
         try:
-            hf_hub_download(repo_id, HF_CONFIG_FILE, local_dir=local_root, etag_timeout=5)
+            hf_hub_download(repo_id, HF_CONFIG_FILE, revision=HF_REVISION_V04, local_dir=local_root, etag_timeout=5)
         finally:
             enable_progress_bars()
     except Exception:
@@ -211,11 +216,13 @@ def download_hf_files(repo_id, files, local_root):
     missing = [f for f in files if not isfile(join(local_root, f))]
     if len(missing) == 0:
         return
+    if os.environ.get('SIAM_OFFLINE') == '1':
+        raise FileNotFoundError(f'Missing SIAM weights: {missing[0]}; run scripts/prepare-models')
     from huggingface_hub import hf_hub_download
     print(f'Downloading {len(missing)} model files from hugging face ({repo_id}) into {local_root}')
     print('(delete the model folder if no more used, the full v0.4 model is ~20G)')
     for f in missing:
-        hf_hub_download(repo_id, f, local_dir=local_root)
+        hf_hub_download(repo_id, f, revision=HF_REVISION_V04, local_dir=local_root)
 
 
 def get_v04_model_folders(siam_model_dir, regions='all', nb_fold=0, lowres=False, download=True):
