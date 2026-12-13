@@ -21,6 +21,7 @@ from nnunetv2.utilities.plans_handling.plans_handler import PlansManager
 sys.stdout = sys.__stdout__
 
 from SIAMpred.paths import get_model_path_and_fold, addprefixtofilenames, get_parent_path, gfile, gdir
+from SIAMpred._resampling import HalfMillimeterConfiguration
 
 
 SEG_EXT = '.nii.gz'  # extension of everything written by nnUNet / intermediate files
@@ -345,6 +346,8 @@ class nnUNetPredictorSIAM(nnUNetPredictor):
         self.plans_manager.plans['siam_forced_spacing'] = forced_spacing
         self.plans_manager.plans['siam_highres_prefix'] = self._compute_highres_prefix()
         self.plans_manager.__class__ = PlansManagerCanonical  # inject our reader/writer
+        if tuple(self.configuration_manager.spacing) == (0.5, 0.5, 0.5):
+            self.configuration_manager = HalfMillimeterConfiguration(self.configuration_manager.configuration)
 
     @torch.inference_mode()  # needed : in-place modification of an "inference tensor"
     def predict_logits_from_preprocessed_data(self, data: torch.Tensor) -> torch.Tensor:

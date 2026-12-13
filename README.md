@@ -93,6 +93,25 @@ Alternatively, you can try [MedMLX](https://medmlx.org/models/siam/) who reimple
 <details>
 <summary><h2>How to use it</h2></summary>
 
+In the MRI Deep Tools workspace, `siam` uses prepared weights offline. It
+defaults to CUDA. To run on CPU, including on a GPU workstation:
+
+```bash
+siam -i INPUT_FILENAME --device cpu
+siam -i INPUT_FILENAME --device cpu -m 4 -r CSF -n 1
+```
+
+The second example runs the two tissue stages and one region with one fold.
+Single scans use in-process preprocessing and export. `--nbworker` sets the
+worker limit for batches; set `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to
+limit CPU inference threads.
+
+For v4 with 1 mm isotropic input, the workspace uses a faster 2× resampling
+path for the 0.5 mm stages. It parallelizes cubic interpolation after a single
+spline prefilter per channel, preserves the tissue-label tie rule, and averages
+each 2×2×2 block of logits at the original voxel center. Other spacings and
+resampling plans use nnU-Net directly. No changes to the model flags are needed.
+
 ```bash
 siam-pred -i INPUT_FILENAME 
 ```
