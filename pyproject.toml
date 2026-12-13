@@ -17,6 +17,7 @@ classifiers = [
 urls = { "Homepage" = "https://github.com/romainVala" }
 
 dependencies = [
+    "nibabel>=5",
     "numpy",
     "torch>=2.0.0",
     "nnunetv2>=2.5.1",

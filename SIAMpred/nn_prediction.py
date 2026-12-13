@@ -360,6 +360,13 @@ class nnUNetPredictorSIAM(nnUNetPredictor):
         save_json(self.dataset_json, join(output_folder, 'dataset.json'), sort_keys=False)
         save_json(self.plans_manager.plans, join(output_folder, 'plans.json'), sort_keys=False)
 
+    def predict_from_data_iterator(self, *args, **kwargs):
+        # nnU-Net announces GPU completion unconditionally for batches.
+        if self.device.type == 'cpu':
+            with _filter_stdout(['GPU prediction completed.']):
+                return super().predict_from_data_iterator(*args, **kwargs)
+        return super().predict_from_data_iterator(*args, **kwargs)
+
     def predict_from_files_and_prev_seg(self, list_of_lists, seg_from_prev_stage_files, output_files_truncated,
                                         save_probabilities, num_processes_preprocessing,
                                         num_processes_segmentation_export):
@@ -372,6 +379,13 @@ class nnUNetPredictorSIAM(nnUNetPredictor):
         if len(todo) == 0:
             print('second cascade stage : all outputs exist, skipping')
             return
+        if len(todo) == 1:
+            i = todo[0]
+            reader = self.plans_manager.image_reader_writer_class()
+            image, properties = reader.read_images(list_of_lists[i])
+            previous, _ = reader.read_seg(seg_from_prev_stage_files[i])
+            return self.predict_single_npy_array(image, properties, previous, output_files_truncated[i],
+                                                 save_probabilities)
         data_iterator = self._internal_get_data_iterator_from_lists_of_filenames(
             [list_of_lists[i] for i in todo], [seg_from_prev_stage_files[i] for i in todo],
             [output_files_truncated[i] for i in todo], num_processes_preprocessing)
@@ -384,6 +398,9 @@ class nnUNetPredictorSIAM(nnUNetPredictor):
         forced = self.plans_manager.plans.get('siam_forced_spacing')
         properties = [{'spacing': [float(s) for s in (forced if forced is not None else st['native_spacing'])],
                        'siam_stuff': st} for st in siam_stuffs]
+        if len(arrays) == 1:
+            return self.predict_single_npy_array(arrays[0], properties[0],
+                                                 output_file_truncated=output_files_truncated[0])
         return self.predict_from_list_of_npy_arrays(
             arrays, None, properties, output_files_truncated,
             num_processes=num_processes_preprocessing,
@@ -464,6 +481,13 @@ def _run_prediction(predictor, model_folder, folds, input_files_lists, output_fi
     if _outputs_exist(model_folder, output_files):
         return
     predictor.initialize_from_trained_model_folder(model_folder, folds)
+    # A single case has no work to overlap. Avoid spawning workers and copying
+    # large volumes and logits between processes at every stage of the cascade.
+    if len(input_files_lists) == 1:
+        maybe_mkdir_p(os.path.dirname(output_files[0]))
+        return predictor.predict_from_files_sequential(
+            input_files_lists, output_files, save_probabilities=save_probabilities, overwrite=False,
+            folder_with_segs_from_prev_stage=folder_with_segs_from_prev_stage)
     predictor.predict_from_files(
         input_files_lists,
         output_files,
@@ -749,6 +773,7 @@ def nn_predict(
         save_proba=False,
         save_highres=False,
         do_merge_regions=False,
+        prepare_input=None,
 ):
     """
     regions : list of region names (ex ['CSF', 'GM_allen', 'WM']), 'all' : all regions, [] : no region
@@ -804,6 +829,9 @@ def nn_predict(
         return
     out_prefix = io_files.out_prefix
     input_files = io_files.input_files
+    # Resolve only after output names have been derived from the original paths.
+    if prepare_input is not None:
+        input_files = [prepare_input(path) for path in input_files]
     output_files = io_files.output_files  # without extension
 
     predictor = get_nn_predictor(use_tta=False, device=device, verbose=verbose, voxel_size=voxel_size)
